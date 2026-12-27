@@ -124,7 +124,7 @@ function checkGameOver(state) {
 
 function rollItem(state, player) {
   const canJoker = !state.jokerExists && !state.players.some((p) => p.items.includes("joker"));
-  if (canJoker && Math.random() < 0.1) {
+  if (canJoker && Math.random() < 0.01) {
     player.items.push("joker");
     return;
   }
@@ -167,7 +167,8 @@ function resolveDraw(state, actor, card, fromSkip = false) {
 function ensureSafeTopCard(state) {
   const isDanger = (c) =>
     c.isJoker || state.players.some((p) => p.deathCard?.id === c.id);
-  if (!state.deck[0] || !isDanger(state.deck[0])) return;
+  // ジョーカーはチートでも回避できない（アイテムでの回避は可能）
+  if (!state.deck[0] || state.deck[0].isJoker || !isDanger(state.deck[0])) return;
   const safeIdx = state.deck.findIndex((c, i) => i > 0 && !isDanger(c));
   if (safeIdx !== -1) {
     [state.deck[0], state.deck[safeIdx]] = [state.deck[safeIdx], state.deck[0]];
