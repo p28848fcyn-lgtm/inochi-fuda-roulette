@@ -201,7 +201,11 @@
         <div style="font-size:0.82rem; color:#94a3b8;">管理者はルーム作成・参加の前にログインしてね。通常プレイヤーはログイン不要。</div>
       </div>
       <div id="auth-logged-in" class="hidden">
-        <span id="auth-user-label"></span>
+        <div id="auth-user-label"></div>
+        <label id="cheat-show-row" style="display:block; margin:8px 0; font-size:1rem; cursor:pointer;">
+          <input type="checkbox" id="cheat-show-toggle" style="width:20px; height:20px; accent-color:#d4af37; vertical-align:-4px;" />
+          チート画面を表示
+        </label>
         <button id="btn-logout" class="secondary" type="button">ログアウト</button>
       </div>
     </div>
@@ -393,40 +397,29 @@
         $("auth-user-label").textContent = `ログイン中: ${label}` +
           (isAdmin() ? "（管理者）" : "（管理者ではないためチートは使えません）");
       }
-      $("cheat-panel").classList.toggle("hidden", !isAdmin());
+      const showToggle = $("cheat-show-toggle");
+      if (showToggle && !showToggle.dataset.ready) {
+        showToggle.checked = localStorage.getItem("inochi-cheat-show") !== "0";
+        showToggle.dataset.ready = "1";
+      }
+      $("cheat-show-row").classList.toggle("hidden", !isAdmin());
+      $("cheat-panel").classList.toggle("hidden", !isAdmin() || !showToggle.checked);
       renderXray();
+    }
+
+    function cheatXrayOn() {
+      return isAdmin() && $("cheat-enabled").checked && $("cheat-xray").checked &&
+        !!hostState && hostState.phaseScreen === "play";
     }
 
     function renderXray() {
       const out = $("cheat-xray-output");
       if (!out) return;
-      const on = isAdmin() && $("cheat-enabled").checked && $("cheat-xray").checked;
-      if (!on || !hostState || hostState.phaseScreen !== "play") {
-        out.textContent = on ? "（ゲーム開始後に表示）" : "";
-        return;
-      }
-      out.innerHTML = "";
-      const title = document.createElement("div");
-      title.textContent = "全員の命札";
-      title.style.cssText = "font-weight:800; color:#f5d67b; letter-spacing:0.1em; margin-top:4px;";
-      const list = document.createElement("div");
-      list.className = "death-list";
-      hostState.players.forEach((p) => {
-        const row = document.createElement("div");
-        row.className = "death-row" + (p.alive ? "" : " dead");
-        if (p.deathCard) row.appendChild(chip(p.deathCard));
-        const info = document.createElement("div");
-        const who = document.createElement("div");
-        who.className = "who";
-        who.textContent = p.name + (p.isAI ? " (AI)" : "");
-        const what = document.createElement("div");
-        what.className = "what";
-        what.textContent = p.alive ? "の命札" : "の命札（脱落済み）";
-        info.append(who, what);
-        row.appendChild(info);
-        list.appendChild(row);
-      });
-      out.append(title, list);
+      out.textContent = cheatXrayOn()
+        ? "全員の命札は、各プレイヤー名の右に表示中。"
+        : (isAdmin() && $("cheat-enabled").checked && $("cheat-xray").checked
+          ? "（ゲーム開始後に表示）" : "");
+      out.style.cssText = "margin-top:6px; color:#f5d67b; font-size:0.95rem;";
     }
 
     function bindAuthEvents() {
@@ -457,8 +450,12 @@
         uid = null;
       };
       ["cheat-enabled", "cheat-avoid-death", "cheat-xray"].forEach((id) => {
-        $(id).onchange = renderXray;
+        $(id).onchange = () => { if (view) render(); else renderXray(); };
       });
+      $("cheat-show-toggle").onchange = (e) => {
+        localStorage.setItem("inochi-cheat-show", e.target.checked ? "1" : "0");
+        syncAuthUI();
+      };
     }
 
     function randomRoomId() {
@@ -695,13 +692,25 @@
           div.className = "card-box player-box" +
             (idx === view.turnIndex && p.alive ? " turn" : "") +
             (p.alive ? "" : " dead");
+          const nameRow = document.createElement("div");
+          nameRow.style.cssText = "display:flex; align-items:center; justify-content:space-between; gap:8px;";
           const nameEl = document.createElement("div");
           nameEl.className = "player-name";
           nameEl.textContent = `${idx === view.turnIndex && p.alive ? "▶ " : ""}${p.name}${p.isAI ? " (AI)" : ""}`;
+          nameRow.appendChild(nameEl);
+          if (cheatXrayOn()) {
+            const hp = hostState.players.find((x) => x.id === p.id);
+            if (hp?.deathCard) {
+              const c = chip(hp.deathCard);
+              c.title = "命札（チート表示）";
+              c.style.cssText += "border-color:#f87171; box-shadow:0 0 8px rgba(248,113,113,0.7); flex:none;";
+              nameRow.appendChild(c);
+            }
+          }
           const metaEl = document.createElement("div");
           metaEl.className = "player-meta";
           metaEl.textContent = p.alive ? `生存 ／ アイテム ${p.itemCount}個` : "脱落";
-          div.append(nameEl, metaEl);
+          div.append(nameRow, metaEl);
           grid.appendChild(div);
         });
 
