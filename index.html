@@ -8,11 +8,12 @@
     :root {
       --gold: #d4af37; --gold-light: #f5d67b; --red: #b91c1c; --red-bright: #ef4444;
       --felt: #14532d; --ink: #0a0a0f; --panel: rgba(20, 16, 24, 0.92);
-      --text: #f5efe0; --muted: #b8ab8a;
+      --text: #fffaf0; --muted: #d8cba6;
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+      margin: 0; font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif;
+      font-size: 17px; line-height: 1.65;
       color: var(--text); min-height: 100vh;
       background:
         radial-gradient(ellipse 90% 60% at 50% -10%, rgba(212,175,55,0.22), transparent 60%),
@@ -22,6 +23,7 @@
     }
     .app { max-width: 880px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
     h1 {
+      font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
       margin: 10px 0 0; text-align: center; font-size: clamp(1.7rem, 6vw, 2.6rem);
       letter-spacing: 0.14em; font-weight: 800;
       background: linear-gradient(180deg, #fff7d6, var(--gold) 55%, #8a6d1f);
@@ -53,7 +55,7 @@
     .player-box.turn { border-color: var(--gold); box-shadow: 0 0 18px rgba(212,175,55,0.45); transform: translateY(-2px); }
     .player-box.dead { opacity: 0.45; filter: grayscale(0.9); }
     .player-name { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.06em; }
-    .player-meta { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .player-meta { color: var(--muted); font-size: 0.95rem; margin-top: 4px; }
     .card-chip {
       display: inline-flex; align-items: center; justify-content: center;
       min-width: 44px; height: 60px; padding: 4px 8px; margin-right: 8px;
@@ -67,7 +69,7 @@
     button {
       background: linear-gradient(180deg, #e8c766, #b8912a); color: #241a02; border: 1px solid #8a6d1f;
       border-radius: 999px; padding: 10px 20px; font-weight: 800; cursor: pointer;
-      letter-spacing: 0.08em; font-family: inherit; font-size: 0.95rem;
+      letter-spacing: 0.05em; font-family: inherit; font-size: 1.02rem; min-height: 46px;
       box-shadow: 0 4px 14px rgba(212,175,55,0.3); transition: transform 0.12s, box-shadow 0.12s;
     }
     button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 7px 20px rgba(212,175,55,0.45); }
@@ -77,14 +79,14 @@
     button:disabled { opacity: 0.35; cursor: not-allowed; }
     input {
       background: rgba(0,0,0,0.55); color: var(--text); border: 1px solid rgba(212,175,55,0.45);
-      border-radius: 999px; padding: 10px 16px; font-family: inherit;
+      border-radius: 999px; padding: 11px 18px; font-family: inherit; font-size: 1.02rem; min-height: 46px;
     }
     input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(212,175,55,0.2); }
-    ul { margin: 0; padding-left: 18px; max-height: 220px; overflow-y: auto; color: var(--muted); line-height: 1.7; }
+    ul { margin: 0; padding-left: 20px; max-height: 240px; overflow-y: auto; color: #e8ddc2; line-height: 1.85; font-size: 0.98rem; }
     #error-box { color: #fca5a5; font-weight: 700; white-space: pre-wrap; text-align: center; }
     #play-header { text-align: center; color: var(--gold-light); letter-spacing: 0.1em; font-weight: 700; }
     #play-banner {
-      text-align: center; font-size: 1.08rem; font-weight: 700; letter-spacing: 0.05em;
+      text-align: center; font-size: 1.18rem; font-weight: 700; letter-spacing: 0.03em; line-height: 1.6;
       background: linear-gradient(90deg, transparent, rgba(185,28,28,0.35), transparent);
       border: none; border-top: 1px solid rgba(212,175,55,0.5); border-bottom: 1px solid rgba(212,175,55,0.5);
       border-radius: 0; padding: 12px 8px;
@@ -120,7 +122,17 @@
     .flip-front.red { color: #b91c1c; }
     .flip-front.joker { background: linear-gradient(160deg, #2a1a3a, #12060a); color: var(--gold-light); border-color: var(--gold); font-size: 1.25rem; }
     .flip-front.death { box-shadow: 0 0 34px rgba(239,68,68,0.75); border-color: var(--red-bright); }
-    #flip-caption { color: var(--muted); letter-spacing: 0.12em; font-size: 0.9rem; min-height: 1.2em; }
+    #flip-caption { color: var(--gold-light); letter-spacing: 0.08em; font-size: 1.05rem; font-weight: 700; min-height: 1.2em; }
+    .death-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 6px; }
+    .death-row {
+      display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+      background: rgba(0,0,0,0.5); border: 1px solid rgba(212,175,55,0.5); border-radius: 12px;
+    }
+    .death-row.dead { opacity: 0.5; }
+    .death-row .who { font-weight: 700; font-size: 1.02rem; word-break: break-all; }
+    .death-row .what { color: var(--muted); font-size: 0.82rem; }
+    #cheat-panel label { font-size: 1.02rem; padding: 4px 0; cursor: pointer; }
+    #cheat-panel input[type="checkbox"] { width: 20px; height: 20px; accent-color: #d4af37; vertical-align: -4px; }
     #btn-admin-toggle {
       position: fixed; top: 8px; right: 8px; z-index: 50;
       padding: 2px 8px; font-size: 0.72rem; opacity: 0.45;
@@ -165,9 +177,9 @@
       <h3>デバッグ・チート（管理者限定）</h3>
       <label><input type="checkbox" id="cheat-enabled" /> チート全体を有効化</label>
       <label><input type="checkbox" id="cheat-avoid-death" /> 命札・ジョーカーを確実に引かない</label>
-      <label><input type="checkbox" id="cheat-xray" /> 山札と全員の命札を見る</label>
-      <div style="font-size:0.82rem; color:#94a3b8;">チートは管理者がホスト（またはローカル対戦）のときだけ効くよ。</div>
-      <div id="cheat-xray-output" style="margin-top:8px; font-size:0.85rem; white-space:pre-wrap;"></div>
+      <label><input type="checkbox" id="cheat-xray" /> 全員の命札を見る</label>
+      <div style="font-size:0.9rem; color:#d8cba6;">チートは管理者がホスト（またはローカル対戦）のときだけ効くよ。</div>
+      <div id="cheat-xray-output"></div>
     </div>
 
     <section id="view-lobby" class="panel">
@@ -331,11 +343,28 @@
         out.textContent = on ? "（ゲーム開始後に表示）" : "";
         return;
       }
-      const deckTop = hostState.deck.slice(0, 15).map((c) => c.label).join(" ");
-      const deaths = hostState.players
-        .map((p) => `${p.name}: ${p.deathCard ? p.deathCard.label : "-"}`)
-        .join("\n");
-      out.textContent = `山札（上から15枚）: ${deckTop}\n全員の命札:\n${deaths}`;
+      out.innerHTML = "";
+      const title = document.createElement("div");
+      title.textContent = "全員の命札";
+      title.style.cssText = "font-weight:800; color:#f5d67b; letter-spacing:0.1em; margin-top:4px;";
+      const list = document.createElement("div");
+      list.className = "death-list";
+      hostState.players.forEach((p) => {
+        const row = document.createElement("div");
+        row.className = "death-row" + (p.alive ? "" : " dead");
+        if (p.deathCard) row.appendChild(chip(p.deathCard));
+        const info = document.createElement("div");
+        const who = document.createElement("div");
+        who.className = "who";
+        who.textContent = p.name + (p.isAI ? " (AI)" : "");
+        const what = document.createElement("div");
+        what.className = "what";
+        what.textContent = p.alive ? "の命札" : "の命札（脱落済み）";
+        info.append(who, what);
+        row.appendChild(info);
+        list.appendChild(row);
+      });
+      out.append(title, list);
     }
 
     function bindAuthEvents() {
