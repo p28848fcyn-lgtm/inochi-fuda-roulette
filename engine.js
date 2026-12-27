@@ -134,6 +134,13 @@ function rollItem(state, player) {
 
 function resolveDraw(state, actor, card, fromSkip = false) {
   const deathOwner = state.players.find((p) => p.deathCard?.id === card.id);
+  state.drawSeq = (state.drawSeq || 0) + 1;
+  state.lastDrawn = {
+    seq: state.drawSeq,
+    playerName: actor.name,
+    card,
+    result: card.isJoker ? "joker" : deathOwner ? "death" : "safe",
+  };
   actor.peekedCards = [];
   if (card.isJoker) {
     state.jokerExists = false;
@@ -364,6 +371,7 @@ export function publicView(state, roomId, hostUid) {
     jokerExists: state.jokerExists,
     winnerId: state.winnerId,
     bannerText: state.bannerText,
+    lastDrawn: state.lastDrawn || null,
     logs: state.logs,
     players: state.players.map((p) => ({
       id: p.id, name: p.name, isAI: p.isAI, alive: p.alive,
