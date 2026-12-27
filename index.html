@@ -214,7 +214,7 @@
     <div id="cheat-panel" class="box hidden" style="border:1px dashed #f59e0b;">
       <h3>デバッグ・チート（管理者限定）</h3>
       <label><input type="checkbox" id="cheat-enabled" /> チート全体を有効化</label>
-      <label><input type="checkbox" id="cheat-avoid-death" /> 命札を確実に引かない（ジョーカーは回避できない）</label>
+      <label><input type="checkbox" id="cheat-avoid-death" /> 命札・ジョーカーを確実に引かない（狙われたジョーカーだけ回避不可）</label>
       <label><input type="checkbox" id="cheat-xray" /> 全員の命札を見る</label>
       <div style="font-size:0.9rem; color:#d8cba6;">チートはホストでなくても効くよ（管理者ログインして参加した場合）。</div>
       <div id="cheat-xray-output"></div>
@@ -317,7 +317,7 @@
     import {
       createState, addPlayer, fillRemainingWithAI, startMatch,
       applyAction, aiStep, publicView, privateView,
-    } from "./engine.js?v=20261227-5";
+    } from "./engine.js?v=20261227-6";
 
     // チンチロバトルと同じ Firebase プロジェクトを使う
     const FIREBASE_CONFIG = {

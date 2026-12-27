@@ -103,6 +103,7 @@ function ensureDeckNotEmpty(state) {
   if (state.deck.length > 0 || state.discard.length === 0) return;
   state.round += 1;
   state.deck = shuffleArray(state.discard);
+  state.deck.forEach((c) => { if (c.isJoker) c.targetedPlayerId = null; });
   state.discard = [];
   state.lockedCardIds = {};
   state.players.forEach((p) => { p.peekedCards = []; });
@@ -164,11 +165,13 @@ function resolveDraw(state, actor, card, fromSkip = false) {
 }
 
 // 管理者チート用: 山札の先頭が命札・ジョーカーなら、安全な札と入れ替える
-function ensureSafeTopCard(state) {
+function ensureSafeTopCard(state, actor) {
   const isDanger = (c) =>
     c.isJoker || state.players.some((p) => p.deathCard?.id === c.id);
-  // ジョーカーはチートでも回避できない（アイテムでの回避は可能）
-  if (!state.deck[0] || state.deck[0].isJoker || !isDanger(state.deck[0])) return;
+  const top = state.deck[0];
+  if (!top || !isDanger(top)) return;
+  // 狙って仕込まれたジョーカーはチートでも回避できない（アイテムでの回避は可能）
+  if (top.isJoker && top.targetedPlayerId && actor && top.targetedPlayerId === actor.id) return;
   const safeIdx = state.deck.findIndex((c, i) => i > 0 && !isDanger(c));
   if (safeIdx !== -1) {
     [state.deck[0], state.deck[safeIdx]] = [state.deck[safeIdx], state.deck[0]];
@@ -189,6 +192,7 @@ function applyItem(state, actor, itemKey, payload = {}, opts = {}) {
   if (itemKey === "shuffle") {
     actor.items.splice(idx, 1);
     state.deck = shuffleDeckRespectingLocks(state.deck, state.lockedCardIds);
+    state.deck.forEach((c) => { if (c.isJoker) c.targetedPlayerId = null; });
     actor.peekedCards = [];
     state.bannerText = `【公開】${actor.name} がシャッフルを使用！`;
     pushLog(state, `【公開】${actor.name} がシャッフルを使いました。`);
@@ -200,6 +204,7 @@ function applyItem(state, actor, itemKey, payload = {}, opts = {}) {
     if (state.deck.length < 2) return false;
     actor.items.splice(idx, 1);
     const skipped = state.deck.shift();
+    state.deck.forEach((c) => { if (c.isJoker) c.targetedPlayerId = null; });
     delete state.lockedCardIds[skipped.id];
     if (skipped.isJoker) {
       state.jokerExists = false;
@@ -209,7 +214,7 @@ function applyItem(state, actor, itemKey, payload = {}, opts = {}) {
       pushLog(state, `${actor.name} が一枚飛ばしを使いました。`);
     }
     ensureDeckNotEmpty(state);
-    if (opts.avoidDeath) ensureSafeTopCard(state);
+    if (opts.avoidDeath) ensureSafeTopCard(state, actor);
     const drawn = state.deck.shift();
     if (!drawn) return true;
     resolveDraw(state, actor, drawn, true);
@@ -243,7 +248,16 @@ function applyItem(state, actor, itemKey, payload = {}, opts = {}) {
     const pos = Number(payload.position);
     if (!Number.isInteger(pos) || pos < 2 || pos > state.deck.length + 1) return false;
     actor.items.splice(idx, 1);
-    state.deck.splice(pos - 1, 0, createJokerCard());
+    const joker = createJokerCard();
+    // このまま順に引いた場合にジョーカーを引く人を計算する
+    const alive = state.players.filter((p) => p.alive);
+    const startIdx = alive.findIndex((p) => p.id === actor.id);
+    const firstDrawerOffset = state.turnPhase === "draw" ? 0 : 1;
+    if (startIdx !== -1 && alive.length) {
+      joker.targetedPlayerId =
+        alive[(startIdx + firstDrawerOffset + (pos - 1)) % alive.length].id;
+    }
+    state.deck.splice(pos - 1, 0, joker);
     state.jokerExists = true;
     actor.peekedCards = [];
     state.bannerText = `【公開】${actor.name} が山札の ${pos} 番目にジョーカーを挿入！`;
@@ -315,7 +329,7 @@ export function applyAction(state, playerId, action, opts = {}) {
 
   if (action.type === "DRAW" && state.turnPhase === "draw" && actor.alive) {
     ensureDeckNotEmpty(state);
-    if (opts.avoidDeath) ensureSafeTopCard(state);
+    if (opts.avoidDeath) ensureSafeTopCard(state, actor);
     const card = state.deck.shift();
     if (!card) return false;
     resolveDraw(state, actor, card, false);
