@@ -38,6 +38,11 @@
     }
     .panel h2, .box h3 { margin: 0; color: var(--gold-light); letter-spacing: 0.12em; }
     .hidden { display: none !important; }
+    .screen-enter { animation: screenIn 0.45s ease both; }
+    @keyframes screenIn {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
     .row, .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
     .card-box {
@@ -166,7 +171,8 @@
     </div>
 
     <section id="view-lobby" class="panel">
-      <h2>ルーム作成・参加</h2>
+      <h2 id="lobby-title">ルーム作成・参加</h2>
+      <div id="lobby-entry">
       <div class="row">
         <input id="input-name" placeholder="プレイヤー名" value="Player" maxlength="20" />
         <button id="btn-create" type="button">ルーム作成</button>
@@ -175,6 +181,7 @@
       <div class="row">
         <input id="input-room" placeholder="ルームID（例: A1B2C3）" />
         <button id="btn-join" class="secondary" type="button">ルーム参加</button>
+      </div>
       </div>
       <div id="lobby-room-info" class="hidden">
         <div>ルームID: <strong id="lobby-room-id"></strong>
@@ -548,15 +555,31 @@
       inner.classList.add("flipping");
     }
 
+    let lastScreen = null;
     function render() {
       if (!view) return;
       const isHost = mode === "host" || mode === "local";
-      $("view-lobby").classList.toggle("hidden", view.phaseScreen !== "lobby");
-      $("view-play").classList.toggle("hidden", view.phaseScreen !== "play");
-      $("view-result").classList.toggle("hidden", view.phaseScreen !== "result");
+      // 画面は1つだけ表示し、切り替わったらアニメーションする
+      const screens = { lobby: "view-lobby", play: "view-play", result: "view-result" };
+      for (const [name, id] of Object.entries(screens)) {
+        const el = $(id);
+        const active = view.phaseScreen === name;
+        el.classList.toggle("hidden", !active);
+        if (active && lastScreen !== name) {
+          el.classList.remove("screen-enter");
+          void el.offsetWidth;
+          el.classList.add("screen-enter");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }
+      lastScreen = view.phaseScreen;
 
       if (view.phaseScreen === "lobby") {
-        $("lobby-room-info").classList.remove("hidden");
+        // ルームに入ったら入口フォームを消して待機画面だけにする
+        const inRoom = mode === "host" || mode === "guest";
+        $("lobby-entry").classList.toggle("hidden", inRoom);
+        $("lobby-room-info").classList.toggle("hidden", !inRoom);
+        $("lobby-title").textContent = inRoom ? "待機中" : "ルーム作成・参加";
         $("lobby-room-id").textContent = view.roomId;
         $("lobby-members").textContent =
           "参加者: " + view.players.map((p) => `${p.name}${p.isAI ? "[AI]" : ""}`).join(" / ");
