@@ -279,6 +279,8 @@ export function startMatch(state) {
   if (state.players.length < 2) {
     throw new Error("2人以上で開始できます。もう1人参加するか、空き枠をAIで埋めてください。");
   }
+  // 開始時に順番をランダムにする
+  state.players = shuffleArray(state.players);
   const pool = shuffleArray(createStandardDeck());
   state.players.forEach((p, i) => {
     p.alive = true;
@@ -298,7 +300,7 @@ export function startMatch(state) {
   state.winnerId = null;
   state.phaseScreen = "play";
   state.logs = [];
-  state.bannerText = "ゲーム開始！各人の命札が配られました。";
+  state.bannerText = `ゲーム開始！順番は ${state.players.map((p) => p.name).join(" → ")}`;
   pushLog(state, "第1巡目がスタートしました。");
 }
 

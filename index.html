@@ -216,7 +216,7 @@
       <label><input type="checkbox" id="cheat-enabled" /> チート全体を有効化</label>
       <label><input type="checkbox" id="cheat-avoid-death" /> 命札・ジョーカーを確実に引かない</label>
       <label><input type="checkbox" id="cheat-xray" /> 全員の命札を見る</label>
-      <div style="font-size:0.9rem; color:#d8cba6;">チートは管理者がホスト（またはローカル対戦）のときだけ効くよ。</div>
+      <div style="font-size:0.9rem; color:#d8cba6;">チートはホストでなくても効くよ（管理者ログインして参加した場合）。</div>
       <div id="cheat-xray-output"></div>
     </div>
 
@@ -317,7 +317,7 @@
     import {
       createState, addPlayer, fillRemainingWithAI, startMatch,
       applyAction, aiStep, publicView, privateView,
-    } from "./engine.js?v=20261227-3";
+    } from "./engine.js?v=20261227-4";
 
     // チンチロバトルと同じ Firebase プロジェクトを使う
     const FIREBASE_CONFIG = {
@@ -347,6 +347,9 @@
     let currentUser = null;
     // 管理者として認めるメールアドレス（ここに無いアカウントではチートは出ない）
     const ADMIN_EMAILS = ["syr12030807@gmail.com"];
+    // 管理者アカウントのUID（ホストが参加者の中から管理者を判定するために使う）
+    const ADMIN_UIDS = ["Mbx9cVrvOChLfzP4JYGZUpLso6a2"];
+    let cheatDeaths = null; // ゲスト管理者用: ホストから受け取る全員の命札
 
     const $ = (id) => document.getElementById(id);
     function setError(msg) { $("error-box").textContent = msg || ""; }
@@ -408,8 +411,9 @@
     }
 
     function cheatXrayOn() {
-      return isAdmin() && $("cheat-enabled").checked && $("cheat-xray").checked &&
-        !!hostState && hostState.phaseScreen === "play";
+      if (!isAdmin() || !$("cheat-enabled").checked || !$("cheat-xray").checked) return false;
+      if (hostState && hostState.phaseScreen === "play") return true;
+      return mode === "guest" && !!cheatDeaths && view?.phaseScreen === "play";
     }
 
     function renderXray() {
@@ -469,7 +473,8 @@
     async function publish() {
       if (mode === "local") {
         view = publicView(hostState, "LOCAL", "local");
-        priv = privateView(hostState.players[0]);
+        const meLocal = hostState.players.find((p) => p.id === "p1");
+        priv = privateView(meLocal);
         myPlayerId = "p1";
         render();
         scheduleAI();
@@ -488,10 +493,22 @@
           batch.set(doc(db, COLLECTION, roomId, "private", p.clientId), privateView(p));
         }
       }
+      // 管理者がゲスト参加している場合、全員の命札を管理者専用データで送る
+      if (hostState.phaseScreen === "play") {
+        const deaths = {};
+        hostState.players.forEach((p) => { if (p.deathCard) deaths[p.id] = p.deathCard; });
+        for (const p of hostState.players) {
+          if (p.clientId && ADMIN_UIDS.includes(p.clientId) && p.clientId !== uid) {
+            batch.set(doc(db, COLLECTION, roomId, "cheatPrivate", p.clientId),
+              { deaths, updatedAt: Date.now() });
+          }
+        }
+      }
       await batch.commit();
       view = publicView(hostState, roomId, uid);
-      priv = privateView(hostState.players[0]);
-      myPlayerId = "p1";
+      const me = hostState.players.find((p) => p.clientId === uid);
+      priv = me ? privateView(me) : null;
+      myPlayerId = me?.id || null;
       render();
       scheduleAI();
     }
@@ -535,7 +552,8 @@
             for (const d of snap.docs) {
               const a = d.data();
               const player = hostState.players.find((p) => p.clientId === a.uid);
-              if (player && applyAction(hostState, player.id, a)) changed = true;
+              const opts = { avoidDeath: !!a.cheatAvoid && ADMIN_UIDS.includes(player?.clientId) };
+              if (player && applyAction(hostState, player.id, a, opts)) changed = true;
               await deleteDoc(d.ref);
             }
             if (changed) await publish();
@@ -573,6 +591,10 @@
         onSnapshot(doc(db, COLLECTION, roomId, "private", uid), (s) => {
           if (s.exists()) { priv = s.data(); render(); }
         });
+        onSnapshot(doc(db, COLLECTION, roomId, "cheatPrivate", uid), (s) => {
+          cheatDeaths = s.exists() ? s.data().deaths : null;
+          render();
+        });
       } catch (e) {
         setError("参加に失敗しました。\n" + e.message);
       }
@@ -590,10 +612,10 @@
 
     async function sendAction(action) {
       if (mode === "local" || mode === "host") {
-        if (applyAction(hostState, "p1", action, cheatOpts())) await publish();
+        if (applyAction(hostState, myPlayerId || "p1", action, cheatOpts())) await publish();
       } else if (mode === "guest") {
         await addDoc(collection(db, COLLECTION, roomId, "actions"),
-          { uid, ...action, createdAt: serverTimestamp() });
+          { uid, ...action, cheatAvoid: cheatOpts().avoidDeath, createdAt: serverTimestamp() });
       }
     }
 
@@ -699,9 +721,11 @@
           nameEl.textContent = `${idx === view.turnIndex && p.alive ? "▶ " : ""}${p.name}${p.isAI ? " (AI)" : ""}`;
           nameRow.appendChild(nameEl);
           if (cheatXrayOn()) {
-            const hp = hostState.players.find((x) => x.id === p.id);
-            if (hp?.deathCard) {
-              const c = chip(hp.deathCard);
+            const deathCard = hostState
+              ? hostState.players.find((x) => x.id === p.id)?.deathCard
+              : cheatDeaths?.[p.id];
+            if (deathCard) {
+              const c = chip(deathCard);
               c.title = "命札（チート表示）";
               c.style.cssText += "border-color:#f87171; box-shadow:0 0 8px rgba(248,113,113,0.7); flex:none;";
               nameRow.appendChild(c);
