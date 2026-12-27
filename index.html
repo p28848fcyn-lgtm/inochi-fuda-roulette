@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>命札ルーレット（オンライン＋AI）</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; }
+    .app { max-width: 960px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .panel { background: #1e293b; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .hidden { display: none !important; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    .card-box { background: #0f172a; border-radius: 8px; padding: 10px; }
+    .card-chip { display: inline-block; background: #f8fafc; color: #0f172a; font-weight: 800; padding: 6px 10px; border-radius: 6px; margin-right: 6px; }
+    .card-chip.red { color: #dc2626; }
+    .card-chip.joker { background: #fef08a; color: #713f12; }
+    button { background: #38bdf8; color: #082f49; border: none; border-radius: 8px; padding: 8px 12px; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #475569; color: #f8fafc; }
+    button.warn { background: #f59e0b; color: #1c1917; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    input { background: #0f172a; color: #f8fafc; border: 1px solid #64748b; border-radius: 8px; padding: 8px 10px; }
+    ul { margin: 0; padding-left: 18px; max-height: 220px; overflow-y: auto; }
+    #error-box { color: #fda4af; font-weight: 700; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>命札ルーレット（オンライン＋AI）</h1>
+    <div id="conn-status">未接続</div>
+    <div id="error-box"></div>
+
+    <section id="view-lobby" class="panel">
+      <h2>ルーム作成・参加</h2>
+      <div class="row">
+        <input id="input-name" placeholder="プレイヤー名" value="Player" maxlength="20" />
+        <button id="btn-create" type="button">ルーム作成</button>
+        <button id="btn-local" class="secondary" type="button">1人でAIと遊ぶ</button>
+      </div>
+      <div class="row">
+        <input id="input-room" placeholder="ルームID（例: A1B2C3）" />
+        <button id="btn-join" class="secondary" type="button">ルーム参加</button>
+      </div>
+      <div id="lobby-room-info" class="hidden">
+        <div>ルームID: <strong id="lobby-room-id"></strong>
+          <button id="btn-copy-room" class="secondary" type="button">コピー</button>
+        </div>
+        <div id="lobby-members"></div>
+        <div class="row" style="margin-top:8px;">
+          <button id="btn-fill-ai" class="secondary" type="button">空き枠をAIで埋める</button>
+          <button id="btn-start" type="button">ゲーム開始</button>
+        </div>
+        <div id="lobby-note"></div>
+      </div>
+    </section>
+
+    <section id="view-play" class="panel hidden">
+      <div id="play-header" style="font-weight:700;"></div>
+      <div id="play-banner" class="card-box"></div>
+      <div id="players-grid" class="grid"></div>
+      <div class="card-box">
+        <div><strong>自分の命札：</strong><span id="my-death"></span></div>
+        <div style="margin-top:6px;"><strong>透視した残り3枚：</strong><span id="my-peek"></span></div>
+        <div style="margin-top:6px;"><strong>セーフ札透視結果：</strong><span id="my-safe-peek"></span></div>
+      </div>
+      <div id="play-actions" class="row"></div>
+      <div><h3>ログ</h3><ul id="play-logs"></ul></div>
+    </section>
+
+    <section id="view-result" class="panel hidden">
+      <h2>決着</h2>
+      <div id="result-text" style="font-size:1.1rem;"></div>
+      <div class="row"><button id="btn-rematch" type="button">もう一度遊ぶ</button></div>
+      <div id="result-note"></div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, doc, collection, setDoc, getDoc, addDoc, deleteDoc,
+      onSnapshot, query, orderBy, serverTimestamp, writeBatch,
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import {
+      createState, addPlayer, fillRemainingWithAI, startMatch,
+      applyAction, aiStep, publicView, privateView,
+    } from "./engine.js";
+
+    // チンチロバトルと同じ Firebase プロジェクトを使う
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyA075qgcAL8d5R_0t9yHwqExhQVA7Z4UCY",
+      authDomain: "tintiro-5593d.firebaseapp.com",
+      databaseURL: "https://tintiro-5593d-default-rtdb.firebaseio.com",
+      projectId: "tintiro-5593d",
+      storageBucket: "tintiro-5593d.firebasestorage.app",
+      messagingSenderId: "740828151623",
+      appId: "1:740828151623:web:f58fa453bcf8b2af401662"
+    };
+    const COLLECTION = "inochiRooms";
+    const ITEM_LABELS = { shuffle: "シャッフル", skip: "一枚飛ばし", safe_peek: "セーフ札透視", lock: "固定", joker: "ジョーカー" };
+
+    let mode = null; // "local" | "host" | "guest"
+    let view = null;
+    let priv = null;
+    let myPlayerId = null;
+    let hostState = null; // ホスト／ローカルだけが持つ全体状態
+    let roomId = null;
+    let uid = null;
+    let db = null;
+    let aiTimer = null;
+    let processing = false;
+
+    const $ = (id) => document.getElementById(id);
+    function setError(msg) { $("error-box").textContent = msg || ""; }
+    function setStatus(msg) { $("conn-status").textContent = msg; }
+    function myName() { return $("input-name").value.trim() || "Player"; }
+
+    async function ensureAuth() {
+      if (uid) return uid;
+      const app = initializeApp(FIREBASE_CONFIG);
+      db = getFirestore(app);
+      const cred = await signInAnonymously(getAuth(app));
+      uid = cred.user.uid;
+      return uid;
+    }
+
+    function randomRoomId() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let id = "";
+      for (let i = 0; i < 6; i++) id += chars[Math.floor(Math.random() * chars.length)];
+      return id;
+    }
+
+    // ホスト：全体状態から公開情報と各人の秘密情報を Firestore に配る
+    async function publish() {
+      if (mode === "local") {
+        view = publicView(hostState, "LOCAL", "local");
+        priv = privateView(hostState.players[0]);
+        myPlayerId = "p1";
+        render();
+        scheduleAI();
+        return;
+      }
+      if (mode !== "host") return;
+      const batch = writeBatch(db);
+      batch.set(doc(db, COLLECTION, roomId), publicView(hostState, roomId, uid));
+      batch.set(doc(db, COLLECTION, roomId, "hostState", "state"),
+        { json: JSON.stringify(hostState) });
+      for (const p of hostState.players) {
+        if (!p.isAI && p.clientId) {
+          batch.set(doc(db, COLLECTION, roomId, "private", p.clientId), privateView(p));
+        }
+      }
+      await batch.commit();
+      view = publicView(hostState, roomId, uid);
+      priv = privateView(hostState.players[0]);
+      myPlayerId = "p1";
+      render();
+      scheduleAI();
+    }
+
+    function scheduleAI() {
+      if (mode !== "host" && mode !== "local") return;
+      if (!hostState || hostState.phaseScreen !== "play") return;
+      const actor = hostState.players[hostState.turnIndex];
+      if (!actor?.isAI || !actor.alive) return;
+      clearTimeout(aiTimer);
+      aiTimer = setTimeout(async () => {
+        if (aiStep(hostState)) await publish();
+      }, 700);
+    }
+
+    async function createRoom() {
+      try {
+        setError("");
+        await ensureAuth();
+        mode = "host";
+        roomId = randomRoomId();
+        hostState = createState(myName(), uid);
+        await publish();
+        setStatus("接続済み（ホスト）");
+        // 参加リクエストを処理
+        onSnapshot(collection(db, COLLECTION, roomId, "joinRequests"), async (snap) => {
+          let changed = false;
+          for (const d of snap.docs) {
+            if (addPlayer(hostState, d.data().name, d.id)) changed = true;
+            await deleteDoc(d.ref);
+          }
+          if (changed) await publish();
+        });
+        // ゲストの操作を処理
+        const q = query(collection(db, COLLECTION, roomId, "actions"), orderBy("createdAt"));
+        onSnapshot(q, async (snap) => {
+          if (processing || snap.empty) return;
+          processing = true;
+          try {
+            let changed = false;
+            for (const d of snap.docs) {
+              const a = d.data();
+              const player = hostState.players.find((p) => p.clientId === a.uid);
+              if (player && applyAction(hostState, player.id, a)) changed = true;
+              await deleteDoc(d.ref);
+            }
+            if (changed) await publish();
+          } finally {
+            processing = false;
+          }
+        });
+      } catch (e) {
+        setError("ルーム作成に失敗しました。Firestore と匿名認証が有効か確認してください。\n" + e.message);
+      }
+    }
+
+    async function joinRoom() {
+      try {
+        setError("");
+        await ensureAuth();
+        const id = $("input-room").value.trim().toUpperCase();
+        if (!id) { setError("ルームIDを入力してください。"); return; }
+        const roomRef = doc(db, COLLECTION, id);
+        const snap = await getDoc(roomRef);
+        if (!snap.exists()) { setError("ルームが見つかりません。"); return; }
+        if (snap.data().phaseScreen !== "lobby") { setError("すでに開始しています。"); return; }
+        mode = "guest";
+        roomId = id;
+        await setDoc(doc(db, COLLECTION, roomId, "joinRequests", uid),
+          { name: myName(), createdAt: serverTimestamp() });
+        setStatus("接続済み（参加者）");
+        onSnapshot(roomRef, (s) => {
+          if (!s.exists()) return;
+          view = s.data();
+          const me = view.players.find((p) => p.uid === uid);
+          myPlayerId = me?.id || null;
+          render();
+        });
+        onSnapshot(doc(db, COLLECTION, roomId, "private", uid), (s) => {
+          if (s.exists()) { priv = s.data(); render(); }
+        });
+      } catch (e) {
+        setError("参加に失敗しました。\n" + e.message);
+      }
+    }
+
+    function startLocal() {
+      mode = "local";
+      roomId = "LOCAL";
+      hostState = createState(myName(), "local");
+      fillRemainingWithAI(hostState);
+      startMatch(hostState);
+      setStatus("ローカル対戦（AI3人）");
+      publish();
+    }
+
+    async function sendAction(action) {
+      if (mode === "local" || mode === "host") {
+        if (applyAction(hostState, "p1", action)) await publish();
+      } else if (mode === "guest") {
+        await addDoc(collection(db, COLLECTION, roomId, "actions"),
+          { uid, ...action, createdAt: serverTimestamp() });
+      }
+    }
+
+    function useItem(itemKey) {
+      if (itemKey === "safe_peek") {
+        const enemies = view.players.filter((p) => p.id !== myPlayerId && p.alive);
+        const answer = prompt("誰のセーフ札を透視する？\n" +
+          enemies.map((p, i) => `${i + 1}: ${p.name}`).join("\n"), "1");
+        const target = enemies[Number(answer) - 1];
+        if (target) sendAction({ type: "USE_ITEM", itemKey, payload: { targetId: target.id } });
+      } else if (itemKey === "lock") {
+        const answer = prompt(`山札の上から何枚目を固定する？（1〜${view.deckCount}）`, "1");
+        if (answer !== null) sendAction({ type: "USE_ITEM", itemKey, payload: { position: Number(answer) } });
+      } else if (itemKey === "joker") {
+        const answer = prompt(`山札の何番目にジョーカーを挿入する？（2〜${view.deckCount + 1}）`, "2");
+        if (answer !== null) sendAction({ type: "USE_ITEM", itemKey, payload: { position: Number(answer) } });
+      } else {
+        sendAction({ type: "USE_ITEM", itemKey });
+      }
+    }
+
+    function chip(card) {
+      const span = document.createElement("span");
+      span.className = "card-chip" + (card.isRed ? " red" : "") + (card.isJoker ? " joker" : "");
+      span.textContent = card.label;
+      return span;
+    }
+
+    function render() {
+      if (!view) return;
+      const isHost = mode === "host" || mode === "local";
+      $("view-lobby").classList.toggle("hidden", view.phaseScreen !== "lobby");
+      $("view-play").classList.toggle("hidden", view.phaseScreen !== "play");
+      $("view-result").classList.toggle("hidden", view.phaseScreen !== "result");
+
+      if (view.phaseScreen === "lobby") {
+        $("lobby-room-info").classList.remove("hidden");
+        $("lobby-room-id").textContent = view.roomId;
+        $("lobby-members").textContent =
+          "参加者: " + view.players.map((p) => `${p.name}${p.isAI ? "[AI]" : ""}`).join(" / ");
+        $("btn-fill-ai").disabled = !isHost;
+        $("btn-start").disabled = !isHost;
+        $("lobby-note").textContent = isHost
+          ? "あなたがホストです。ルームIDを友達に伝えてください。ホストの画面を開いたままにしてください。"
+          : "ホストの開始を待っています。";
+      } else if (view.phaseScreen === "play") {
+        const turnPlayer = view.players[view.turnIndex];
+        const isMyTurn = turnPlayer && turnPlayer.id === myPlayerId;
+        $("play-header").textContent =
+          `第${view.round}巡目 | 手番: ${turnPlayer?.name ?? "-"} | 山札: ${view.deckCount}枚 | 捨て札: ${view.discardCount}枚 | 固定中: ${view.lockedCount}枚`;
+        $("play-banner").textContent = view.bannerText || "-";
+
+        const grid = $("players-grid");
+        grid.innerHTML = "";
+        view.players.forEach((p, idx) => {
+          const div = document.createElement("div");
+          div.className = "card-box";
+          div.textContent = `${idx === view.turnIndex ? "▶ " : ""}${p.name} ${p.isAI ? "(AI)" : ""} / ${p.alive ? "生存" : "脱落"} / アイテム${p.itemCount}個`;
+          grid.appendChild(div);
+        });
+
+        const deathEl = $("my-death");
+        deathEl.innerHTML = "";
+        if (priv?.myDeathCard) deathEl.appendChild(chip(priv.myDeathCard)); else deathEl.textContent = "-";
+
+        const peekEl = $("my-peek");
+        peekEl.innerHTML = "";
+        if (priv?.myPeekedCards?.length) priv.myPeekedCards.forEach((c) => peekEl.appendChild(chip(c)));
+        else peekEl.textContent = "なし";
+
+        const safeEl = $("my-safe-peek");
+        safeEl.innerHTML = "";
+        if (priv?.mySafePeekInfo) {
+          safeEl.append(`${priv.mySafePeekInfo.targetName}: `);
+          priv.mySafePeekInfo.cards.forEach((c) => safeEl.appendChild(chip(c)));
+        } else safeEl.textContent = "なし";
+
+        const actionsEl = $("play-actions");
+        actionsEl.innerHTML = "";
+        const drawBtn = document.createElement("button");
+        drawBtn.textContent = "カードを引く";
+        drawBtn.disabled = !isMyTurn || view.turnPhase !== "draw";
+        drawBtn.onclick = () => sendAction({ type: "DRAW" });
+        actionsEl.appendChild(drawBtn);
+
+        if (isMyTurn && priv?.myItems) {
+          priv.myItems.forEach((itemKey) => {
+            const btn = document.createElement("button");
+            btn.className = itemKey === "joker" ? "warn" : "secondary";
+            btn.textContent = `使う: ${ITEM_LABELS[itemKey] || itemKey}`;
+            if (itemKey === "skip" && view.turnPhase !== "draw") btn.disabled = true;
+            btn.onclick = () => useItem(itemKey);
+            actionsEl.appendChild(btn);
+          });
+        }
+
+        const endBtn = document.createElement("button");
+        endBtn.className = "secondary";
+        endBtn.textContent = "ターン終了";
+        endBtn.disabled = !isMyTurn || view.turnPhase !== "after_draw";
+        endBtn.onclick = () => sendAction({ type: "END_TURN" });
+        actionsEl.appendChild(endBtn);
+
+        const logsEl = $("play-logs");
+        logsEl.innerHTML = "";
+        view.logs.forEach((line) => {
+          const li = document.createElement("li");
+          li.textContent = line;
+          logsEl.appendChild(li);
+        });
+      } else if (view.phaseScreen === "result") {
+        const winner = view.players.find((p) => p.id === view.winnerId);
+        $("result-text").textContent = winner ? `勝者は ${winner.name} です！` : "勝者なし";
+        $("btn-rematch").disabled = !isHost;
+        $("result-note").textContent = isHost ? "" : "再戦はホストが開始します。";
+      }
+    }
+
+    $("btn-create").onclick = createRoom;
+    $("btn-join").onclick = joinRoom;
+    $("btn-local").onclick = startLocal;
+    $("btn-copy-room").onclick = async () => {
+      if (view?.roomId) { try { await navigator.clipboard.writeText(view.roomId); } catch (_) {} }
+    };
+    $("btn-fill-ai").onclick = async () => {
+      if (mode === "host") { fillRemainingWithAI(hostState); await publish(); }
+    };
+    $("btn-start").onclick = async () => {
+      if (mode === "host") { startMatch(hostState); await publish(); }
+    };
+    $("btn-rematch").onclick = async () => {
+      if (mode === "host" || mode === "local") { startMatch(hostState); await publish(); }
+    };
+  </script>
+</body>
+</html>
