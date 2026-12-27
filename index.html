@@ -143,8 +143,11 @@
         return;
       }
       if (mode !== "host") return;
+      // ルールの isHost() はルーム文書を読んで判定するため、
+      // 初回はルーム文書を先に単独で作ってからサブコレクションを書く
+      // （同一バッチだとルーム文書がまだ無い扱いになり権限エラーになる）
+      await setDoc(doc(db, COLLECTION, roomId), publicView(hostState, roomId, uid));
       const batch = writeBatch(db);
-      batch.set(doc(db, COLLECTION, roomId), publicView(hostState, roomId, uid));
       batch.set(doc(db, COLLECTION, roomId, "hostState", "state"),
         { json: JSON.stringify(hostState) });
       for (const p of hostState.players) {
