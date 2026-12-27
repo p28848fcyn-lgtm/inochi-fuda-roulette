@@ -133,6 +133,27 @@
     .death-row .what { color: var(--muted); font-size: 0.82rem; }
     #cheat-panel label { font-size: 1.02rem; padding: 4px 0; cursor: pointer; }
     #cheat-panel input[type="checkbox"] { width: 20px; height: 20px; accent-color: #d4af37; vertical-align: -4px; }
+    /* ゲーム中は1画面に収める */
+    body[data-screen="play"] .app { padding: 8px 10px 16px; gap: 8px; }
+    body[data-screen="play"] h1 { font-size: 1.25rem; margin: 0; }
+    body[data-screen="play"] .subtitle,
+    body[data-screen="play"] #conn-status { display: none; }
+    #view-play { padding: 12px; gap: 8px; }
+    #view-play #play-banner { padding: 7px 6px; font-size: 1.02rem; }
+    #flip-stage { flex-direction: row; justify-content: center; align-items: center; gap: 16px; padding: 2px 0; }
+    #flip-card { width: 74px; height: 104px; flex: none; }
+    .flip-front { font-size: 1.55rem; }
+    #flip-caption { min-width: 0; }
+    #play-actions { justify-content: center; }
+    #play-actions button { min-height: 48px; padding: 10px 22px; font-size: 1.05rem; }
+    #players-grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+    .player-box { padding: 8px; }
+    .player-name { font-size: 0.98rem; }
+    .player-meta { font-size: 0.85rem; margin-top: 2px; }
+    #my-info { padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+    #my-info .card-chip { min-width: 36px; height: 48px; font-size: 1rem; margin-right: 5px; }
+    #view-play ul { max-height: 92px; font-size: 0.9rem; line-height: 1.6; }
+    #view-play h3 { margin: 0 0 4px; font-size: 0.95rem; color: var(--gold-light); }
     #btn-admin-toggle {
       position: fixed; top: 8px; right: 8px; z-index: 50;
       padding: 2px 8px; font-size: 0.72rem; opacity: 0.45;
@@ -220,13 +241,13 @@
         </div>
         <div id="flip-caption">山札から1枚引く</div>
       </div>
-      <div id="players-grid" class="grid"></div>
-      <div class="card-box">
-        <div><strong>自分の命札：</strong><span id="my-death"></span></div>
-        <div style="margin-top:6px;"><strong>透視した残り3枚：</strong><span id="my-peek"></span></div>
-        <div style="margin-top:6px;"><strong>セーフ札透視結果：</strong><span id="my-safe-peek"></span></div>
-      </div>
       <div id="play-actions" class="row"></div>
+      <div id="players-grid" class="grid"></div>
+      <div class="card-box" id="my-info">
+        <div><strong>自分の命札：</strong><span id="my-death"></span></div>
+        <div><strong>透視した残り3枚：</strong><span id="my-peek"></span></div>
+        <div><strong>セーフ札透視：</strong><span id="my-safe-peek"></span></div>
+      </div>
       <div><h3>ログ</h3><ul id="play-logs"></ul></div>
     </section>
 
@@ -602,6 +623,7 @@
         }
       }
       lastScreen = view.phaseScreen;
+      document.body.dataset.screen = view.phaseScreen;
 
       if (view.phaseScreen === "lobby") {
         // ルームに入ったら入口フォームを消して待機画面だけにする
