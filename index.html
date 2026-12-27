@@ -25,6 +25,16 @@
     .box { background: #1e293b; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
     .box h3 { margin: 0; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    #btn-admin-toggle {
+      position: fixed; top: 8px; right: 8px; z-index: 50;
+      padding: 2px 8px; font-size: 0.72rem; opacity: 0.45;
+      background: transparent; color: #94a3b8; border: 1px solid #334155;
+    }
+    #auth-box {
+      position: fixed; top: 36px; right: 8px; z-index: 50;
+      width: min(320px, calc(100vw - 16px));
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
   </style>
 </head>
 <body>
@@ -33,9 +43,11 @@
     <div id="conn-status">未接続</div>
     <div id="error-box"></div>
 
-    <!-- ログインエリア -->
-    <div id="auth-box" class="box">
-      <h3>ログイン（管理者・テスト用）</h3>
+    <button id="btn-admin-toggle" type="button">管理</button>
+
+    <!-- ログインエリア（右上の「管理」で開閉） -->
+    <div id="auth-box" class="box hidden">
+      <h3 style="font-size:0.95rem;">管理者ログイン</h3>
       <div id="auth-logged-out">
         <div class="actions">
           <input id="login-email" type="email" placeholder="メールアドレス" autocomplete="email" />
@@ -219,6 +231,9 @@
     }
 
     function bindAuthEvents() {
+      $("btn-admin-toggle").onclick = () => {
+        $("auth-box").classList.toggle("hidden");
+      };
       $("btn-login").onclick = async () => {
         const errorEl = $("login-error");
         errorEl.textContent = "";
