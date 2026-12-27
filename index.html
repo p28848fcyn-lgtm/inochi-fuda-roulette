@@ -22,6 +22,9 @@
     input { background: #0f172a; color: #f8fafc; border: 1px solid #64748b; border-radius: 8px; padding: 8px 10px; }
     ul { margin: 0; padding-left: 18px; max-height: 220px; overflow-y: auto; }
     #error-box { color: #fda4af; font-weight: 700; white-space: pre-wrap; }
+    .box { background: #1e293b; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .box h3 { margin: 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   </style>
 </head>
 <body>
@@ -29,6 +32,34 @@
     <h1>命札ルーレット（オンライン＋AI）</h1>
     <div id="conn-status">未接続</div>
     <div id="error-box"></div>
+
+    <!-- ログインエリア -->
+    <div id="auth-box" class="box">
+      <h3>ログイン（管理者・テスト用）</h3>
+      <div id="auth-logged-out">
+        <div class="actions">
+          <input id="login-email" type="email" placeholder="メールアドレス" autocomplete="email" />
+          <input id="login-password" type="password" placeholder="パスワード" autocomplete="current-password" />
+          <button id="btn-login" type="button">ログイン</button>
+        </div>
+        <div id="login-error" style="color:#f87171; font-size:0.85rem; margin-top:6px;"></div>
+        <div style="font-size:0.82rem; color:#94a3b8;">管理者はルーム作成・参加の前にログインしてね。通常プレイヤーはログイン不要。</div>
+      </div>
+      <div id="auth-logged-in" class="hidden">
+        <span id="auth-user-label"></span>
+        <button id="btn-logout" class="secondary" type="button">ログアウト</button>
+      </div>
+    </div>
+
+    <!-- デバッグ・チートパネル -->
+    <div id="cheat-panel" class="box hidden" style="border:1px dashed #f59e0b;">
+      <h3>デバッグ・チート（管理者限定）</h3>
+      <label><input type="checkbox" id="cheat-enabled" /> チート全体を有効化</label>
+      <label><input type="checkbox" id="cheat-avoid-death" /> 命札・ジョーカーを確実に引かない</label>
+      <label><input type="checkbox" id="cheat-xray" /> 山札と全員の命札を見る</label>
+      <div style="font-size:0.82rem; color:#94a3b8;">チートは管理者がホスト（またはローカル対戦）のときだけ効くよ。</div>
+      <div id="cheat-xray-output" style="margin-top:8px; font-size:0.85rem; white-space:pre-wrap;"></div>
+    </div>
 
     <section id="view-lobby" class="panel">
       <h2>ルーム作成・参加</h2>
@@ -77,7 +108,10 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getAuth, signInAnonymously, signInWithEmailAndPassword,
+      signOut, onAuthStateChanged,
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
       getFirestore, doc, collection, setDoc, getDoc, addDoc, deleteDoc,
       onSnapshot, query, orderBy, serverTimestamp, writeBatch,
@@ -110,19 +144,107 @@
     let db = null;
     let aiTimer = null;
     let processing = false;
+    let app = null;
+    let auth = null;
+    let currentUser = null;
+    // 管理者として認めるメールアドレス（ここに無いアカウントではチートは出ない）
+    const ADMIN_EMAILS = ["syr12030807@gmail.com"];
 
     const $ = (id) => document.getElementById(id);
     function setError(msg) { $("error-box").textContent = msg || ""; }
     function setStatus(msg) { $("conn-status").textContent = msg; }
     function myName() { return $("input-name").value.trim() || "Player"; }
 
+    function initFirebase() {
+      if (!app) {
+        app = initializeApp(FIREBASE_CONFIG);
+        db = getFirestore(app);
+        auth = getAuth(app);
+        onAuthStateChanged(auth, (user) => {
+          currentUser = user;
+          syncAuthUI();
+        });
+      }
+      return app;
+    }
+
     async function ensureAuth() {
-      if (uid) return uid;
-      const app = initializeApp(FIREBASE_CONFIG);
-      db = getFirestore(app);
-      const cred = await signInAnonymously(getAuth(app));
+      initFirebase();
+      // 管理者ログイン済みならそのアカウントのまま使う
+      if (auth.currentUser) {
+        uid = auth.currentUser.uid;
+        return uid;
+      }
+      const cred = await signInAnonymously(auth);
       uid = cred.user.uid;
       return uid;
+    }
+
+    function isAdmin() {
+      return !!currentUser && !currentUser.isAnonymous &&
+        ADMIN_EMAILS.includes((currentUser.email || "").toLowerCase());
+    }
+
+    function cheatOpts() {
+      const on = isAdmin() && $("cheat-enabled").checked;
+      return { avoidDeath: on && $("cheat-avoid-death").checked };
+    }
+
+    function syncAuthUI() {
+      const loggedIn = !!currentUser && !currentUser.isAnonymous;
+      $("auth-logged-out").classList.toggle("hidden", loggedIn);
+      $("auth-logged-in").classList.toggle("hidden", !loggedIn);
+      if (loggedIn) {
+        const label = currentUser.displayName || currentUser.email || "sy1203";
+        $("auth-user-label").textContent = `ログイン中: ${label}` +
+          (isAdmin() ? "（管理者）" : "（管理者ではないためチートは使えません）");
+      }
+      $("cheat-panel").classList.toggle("hidden", !isAdmin());
+      renderXray();
+    }
+
+    function renderXray() {
+      const out = $("cheat-xray-output");
+      if (!out) return;
+      const on = isAdmin() && $("cheat-enabled").checked && $("cheat-xray").checked;
+      if (!on || !hostState || hostState.phaseScreen !== "play") {
+        out.textContent = on ? "（ゲーム開始後に表示）" : "";
+        return;
+      }
+      const deckTop = hostState.deck.slice(0, 15).map((c) => c.label).join(" ");
+      const deaths = hostState.players
+        .map((p) => `${p.name}: ${p.deathCard ? p.deathCard.label : "-"}`)
+        .join("\n");
+      out.textContent = `山札（上から15枚）: ${deckTop}\n全員の命札:\n${deaths}`;
+    }
+
+    function bindAuthEvents() {
+      $("btn-login").onclick = async () => {
+        const errorEl = $("login-error");
+        errorEl.textContent = "";
+        const email = $("login-email").value.trim();
+        const password = $("login-password").value;
+        if (!email || !password) {
+          errorEl.textContent = "メールアドレスとパスワードを入力してください。";
+          return;
+        }
+        try {
+          initFirebase();
+          await signInWithEmailAndPassword(auth, email, password);
+          $("login-password").value = "";
+          uid = null; // 次のルーム作成・参加で管理者アカウントを使う
+        } catch (err) {
+          errorEl.textContent = "ログインに失敗しました。入力内容を確認してください。";
+        }
+      };
+      $("btn-logout").onclick = async () => {
+        initFirebase();
+        await signOut(auth);
+        uid = null;
+      };
+      ["cheat-enabled", "cheat-avoid-death", "cheat-xray"].forEach((id) => {
+        $(id).onchange = renderXray;
+      });
     }
 
     function randomRoomId() {
@@ -257,7 +379,7 @@
 
     async function sendAction(action) {
       if (mode === "local" || mode === "host") {
-        if (applyAction(hostState, "p1", action)) await publish();
+        if (applyAction(hostState, "p1", action, cheatOpts())) await publish();
       } else if (mode === "guest") {
         await addDoc(collection(db, COLLECTION, roomId, "actions"),
           { uid, ...action, createdAt: serverTimestamp() });
@@ -377,8 +499,11 @@
         $("btn-rematch").disabled = !isHost;
         $("result-note").textContent = isHost ? "" : "再戦はホストが開始します。";
       }
+      renderXray();
     }
 
+    initFirebase();
+    bindAuthEvents();
     $("btn-create").onclick = createRoom;
     $("btn-join").onclick = joinRoom;
     $("btn-local").onclick = startLocal;

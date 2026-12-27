@@ -156,7 +156,25 @@ function resolveDraw(state, actor, card, fromSkip = false) {
   pushLog(state, `${actor.name} は ${card.label} を引き、生き残りました。`);
 }
 
-function applyItem(state, actor, itemKey, payload = {}) {
+// 管理者チート用: 山札の先頭が命札・ジョーカーなら、安全な札と入れ替える
+function ensureSafeTopCard(state) {
+  const isDanger = (c) =>
+    c.isJoker || state.players.some((p) => p.deathCard?.id === c.id);
+  if (!state.deck[0] || !isDanger(state.deck[0])) return;
+  const safeIdx = state.deck.findIndex((c, i) => i > 0 && !isDanger(c));
+  if (safeIdx !== -1) {
+    [state.deck[0], state.deck[safeIdx]] = [state.deck[safeIdx], state.deck[0]];
+    return;
+  }
+  // 山札が危険札だけなら、捨て札の安全な札と入れ替える
+  const discardIdx = state.discard.findIndex((c) => !isDanger(c));
+  if (discardIdx !== -1) {
+    [state.deck[0], state.discard[discardIdx]] =
+      [state.discard[discardIdx], state.deck[0]];
+  }
+}
+
+function applyItem(state, actor, itemKey, payload = {}, opts = {}) {
   const idx = actor.items.indexOf(itemKey);
   if (idx === -1) return false;
 
@@ -183,6 +201,7 @@ function applyItem(state, actor, itemKey, payload = {}) {
       pushLog(state, `${actor.name} が一枚飛ばしを使いました。`);
     }
     ensureDeckNotEmpty(state);
+    if (opts.avoidDeath) ensureSafeTopCard(state);
     const drawn = state.deck.shift();
     if (!drawn) return true;
     resolveDraw(state, actor, drawn, true);
@@ -275,7 +294,7 @@ export function startMatch(state) {
 }
 
 // action: { type: "DRAW" | "USE_ITEM" | "END_TURN", itemKey?, payload? }
-export function applyAction(state, playerId, action) {
+export function applyAction(state, playerId, action, opts = {}) {
   if (state.phaseScreen !== "play") return false;
   const actor = state.players.find((p) => p.id === playerId);
   if (!actor) return false;
@@ -284,6 +303,7 @@ export function applyAction(state, playerId, action) {
 
   if (action.type === "DRAW" && state.turnPhase === "draw" && actor.alive) {
     ensureDeckNotEmpty(state);
+    if (opts.avoidDeath) ensureSafeTopCard(state);
     const card = state.deck.shift();
     if (!card) return false;
     resolveDraw(state, actor, card, false);
@@ -291,7 +311,7 @@ export function applyAction(state, playerId, action) {
     return true;
   }
   if (action.type === "USE_ITEM" && actor.alive) {
-    return applyItem(state, actor, action.itemKey, action.payload || {});
+    return applyItem(state, actor, action.itemKey, action.payload || {}, opts);
   }
   if (action.type === "END_TURN" && state.turnPhase === "after_draw") {
     if (!checkGameOver(state)) advanceTurn(state);
