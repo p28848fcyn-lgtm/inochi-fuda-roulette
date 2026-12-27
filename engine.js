@@ -269,7 +269,9 @@ function advanceTurn(state) {
 }
 
 export function startMatch(state) {
-  if (state.players.length < 2) fillRemainingWithAI(state);
+  if (state.players.length < 2) {
+    throw new Error("2人以上で開始できます。もう1人参加するか、空き枠をAIで埋めてください。");
+  }
   const pool = shuffleArray(createStandardDeck());
   state.players.forEach((p, i) => {
     p.alive = true;

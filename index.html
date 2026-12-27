@@ -426,7 +426,7 @@
         $("btn-fill-ai").disabled = !isHost;
         $("btn-start").disabled = !isHost;
         $("lobby-note").textContent = isHost
-          ? "あなたがホストです。ルームIDを友達に伝えてください。ホストの画面を開いたままにしてください。"
+          ? "あなたがホストです。2〜4人で開始できるよ。AIで埋めなくても、集まった人数のまま始められる。ルームIDを友達に伝えて、ホストの画面を開いたままにしてください。"
           : "ホストの開始を待っています。";
       } else if (view.phaseScreen === "play") {
         const turnPlayer = view.players[view.turnIndex];
@@ -514,7 +514,14 @@
       if (mode === "host") { fillRemainingWithAI(hostState); await publish(); }
     };
     $("btn-start").onclick = async () => {
-      if (mode === "host") { startMatch(hostState); await publish(); }
+      if (mode !== "host") return;
+      try {
+        setError("");
+        startMatch(hostState);
+        await publish();
+      } catch (e) {
+        setError(e.message);
+      }
     };
     $("btn-rematch").onclick = async () => {
       if (mode === "host" || mode === "local") { startMatch(hostState); await publish(); }
