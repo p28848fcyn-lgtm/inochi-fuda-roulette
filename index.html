@@ -154,6 +154,19 @@
     #my-info .card-chip { min-width: 36px; height: 48px; font-size: 1rem; margin-right: 5px; }
     #view-play ul { max-height: 92px; font-size: 0.9rem; line-height: 1.6; }
     #view-play h3 { margin: 0 0 4px; font-size: 0.95rem; color: var(--gold-light); }
+    .skill-guide {
+      border: 1px solid rgba(212,175,55,0.45); border-radius: 12px;
+      background: rgba(0,0,0,0.45); padding: 10px 14px;
+    }
+    .skill-guide summary {
+      cursor: pointer; color: var(--gold-light); font-weight: 800;
+      letter-spacing: 0.08em; font-size: 1rem; padding: 4px 0;
+    }
+    .skill-body { margin-top: 8px; font-size: 0.97rem; line-height: 1.75; }
+    .skill-body p { margin: 0 0 8px; }
+    .skill-list { max-height: none; padding-left: 20px; }
+    .skill-list li { margin-bottom: 6px; }
+    .skill-list strong { color: var(--gold-light); }
     #btn-admin-toggle {
       position: fixed; top: 8px; right: 8px; z-index: 50;
       padding: 2px 8px; font-size: 0.72rem; opacity: 0.45;
@@ -216,6 +229,20 @@
         <button id="btn-join" class="secondary" type="button">ルーム参加</button>
       </div>
       </div>
+      <details class="skill-guide">
+        <summary>♠ ルールとスキルの説明</summary>
+        <div class="skill-body">
+          <p><strong>基本ルール</strong><br>
+          各プレイヤーに秘密の「命札」が1枚配られる。順番に山札から1枚引き、誰かの命札かジョーカーを引いたら即脱落。安全な札なら、次の3枚を自分だけ透視できる。最後の1人になったら勝ち。全員が1巡するごとに、生存者全員にスキルが1つ配られる。</p>
+          <ul class="skill-list">
+            <li><strong>シャッフル</strong>：山札を混ぜ直す。固定された札は位置が変わらない。自分の透視結果はリセットされる。</li>
+            <li><strong>一枚飛ばし</strong>：引く前に山札の1枚目を飛ばして、2枚目を引く。飛ばした札は公開されず捨て札へ。ジョーカーを飛ばすとジョーカーは消滅する。</li>
+            <li><strong>セーフ札透視</strong>：選んだ相手にとって安全な札（その人の命札でもジョーカーでもない札）を3枚、自分だけ見ることができる。</li>
+            <li><strong>固定</strong>：山札の上から指定した位置の札を固定する。固定された札はシャッフルでも動かない。</li>
+            <li><strong>ジョーカー</strong>：山札の2番目以降の好きな位置にジョーカーを仕込む。引いた人は即脱落。配られるのは稀。</li>
+          </ul>
+        </div>
+      </details>
       <div id="lobby-room-info" class="hidden">
         <div>ルームID: <strong id="lobby-room-id"></strong>
           <button id="btn-copy-room" class="secondary" type="button">コピー</button>
@@ -249,6 +276,20 @@
         <div><strong>セーフ札透視：</strong><span id="my-safe-peek"></span></div>
       </div>
       <div><h3>ログ</h3><ul id="play-logs"></ul></div>
+      <details class="skill-guide">
+        <summary>♠ ルールとスキルの説明</summary>
+        <div class="skill-body">
+          <p><strong>基本ルール</strong><br>
+          各プレイヤーに秘密の「命札」が1枚配られる。順番に山札から1枚引き、誰かの命札かジョーカーを引いたら即脱落。安全な札なら、次の3枚を自分だけ透視できる。最後の1人になったら勝ち。全員が1巡するごとに、生存者全員にスキルが1つ配られる。</p>
+          <ul class="skill-list">
+            <li><strong>シャッフル</strong>：山札を混ぜ直す。固定された札は位置が変わらない。自分の透視結果はリセットされる。</li>
+            <li><strong>一枚飛ばし</strong>：引く前に山札の1枚目を飛ばして、2枚目を引く。飛ばした札は公開されず捨て札へ。ジョーカーを飛ばすとジョーカーは消滅する。</li>
+            <li><strong>セーフ札透視</strong>：選んだ相手にとって安全な札（その人の命札でもジョーカーでもない札）を3枚、自分だけ見ることができる。</li>
+            <li><strong>固定</strong>：山札の上から指定した位置の札を固定する。固定された札はシャッフルでも動かない。</li>
+            <li><strong>ジョーカー</strong>：山札の2番目以降の好きな位置にジョーカーを仕込む。引いた人は即脱落。配られるのは稀。</li>
+          </ul>
+        </div>
+      </details>
     </section>
 
     <section id="view-result" class="panel hidden">
